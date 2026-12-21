@@ -1,13 +1,490 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Finance Tracker</title>
+
+    <!-- Bootstrap 5 (CSS) -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+          rel="stylesheet">
+
+    <style>
+        body {
+            background-color: #f4f6f9;
+            font-family: "Segoe UI", Arial, sans-serif;
+        }
+
+        .app-header {
+            background: linear-gradient(135deg, #14532d, #198754);
+            color: #ffffff;
+        }
+
+        .summary-card {
+            border: none;
+            border-radius: 14px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+        }
+
+        .summary-card .card-title {
+            font-size: 0.85rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #6c757d;
+        }
+
+        .summary-amount {
+            font-size: 1.6rem;
+            font-weight: 700;
+        }
+
+        .section-card {
+            border: none;
+            border-radius: 14px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+        }
+
+        .section-card .card-header {
+            background-color: #ffffff;
+            border-bottom: 1px solid #e9ecef;
+            border-radius: 14px 14px 0 0;
+            font-weight: 600;
+        }
+
+        .amount-income { color: #198754; font-weight: 600; }
+        .amount-expense { color: #dc3545; font-weight: 600; }
+
+        .badge-income { background-color: #d1e7dd; color: #14532d; }
+        .badge-expense { background-color: #f8d7da; color: #842029; }
+
+        @media (max-width: 576px) {
+            .summary-amount { font-size: 1.25rem; }
+        }
+    </style>
 </head>
 <body>
-    <h1>Finance Tracker</h1>
-    <p>Welcome to your personal Finance Tracker.</p>
+
+{#
+    ============================================================
+    Finance Tracker - Frontend (templates/index.html)
+    Developer: Muhammad Rehan Khan (Roll No. 31) - Frontend only
+
+    Backend integration expected from app.py (Suhaib):
+      GET  /                -> render_template("index.html", ...)
+      POST /add-transaction -> reads form fields:
+                               type, amount, category_id,
+                               transaction_date, description
+      GET  /?search=...     -> filters transaction history
+
+    Template variables used (all optional, page works without them):
+      balance            current balance in paisa (int)
+      total_income       total income in paisa (int)
+      total_expense      total expense in paisa (int)
+      transactions       list of rows: id, type, amount_paisa,
+                         category, description, transaction_date
+      categories         list of rows: id, name, type
+      search_query       current search text (string)
+      budgets            rows from features.get_budgets():
+                         category, amount_limit_paisa, month, year
+      spending_summary   dicts from features.get_spending_summary():
+                         category, amount_limit_paisa, spent_paisa,
+                         remaining_paisa, is_over_budget, alert_message
+      alerts             dicts from features.get_overspending_alerts()
+                         with a "message" field (or plain strings)
+
+    Budget form posts to /set-budget with fields:
+      category_id, amount_limit, month, year
+    ============================================================
+#}
+
+{# ---------- Helper macro: show paisa as PKR ---------- #}
+{% macro pkr(amount_paisa) -%}
+    PKR {{ "{:,.2f}".format((amount_paisa | default(0)) / 100) }}
+{%- endmacro %}
+
+{# ---------- Safe defaults so the page never crashes ---------- #}
+{% set transactions = transactions | default([]) %}
+{% set categories = categories | default([]) %}
+{% set budgets = budgets | default([]) %}
+{% set spending_summary = spending_summary | default([]) %}
+{% set alerts = alerts | default([]) %}
+{% set search_query = search_query | default("") %}
+
+{# Totals: use backend values if provided, otherwise calculate
+   from the transaction list so the dashboard still works. #}
+{% set calculated_income = transactions
+     | selectattr("type", "equalto", "income")
+     | map(attribute="amount_paisa") | sum %}
+{% set calculated_expense = transactions
+     | selectattr("type", "equalto", "expense")
+     | map(attribute="amount_paisa") | sum %}
+{% set total_income = total_income | default(calculated_income) %}
+{% set total_expense = total_expense | default(calculated_expense) %}
+{% set balance = balance | default(total_income - total_expense) %}
+
+<!-- ================= Header ================= -->
+<header class="app-header py-4 mb-4">
+    <div class="container">
+        <h1 class="h3 mb-1">Finance Tracker</h1>
+        <p class="mb-0 opacity-75">Record income and expenses, monitor your balance, and manage monthly budgets.</p>
+    </div>
+</header>
+
+<main class="container pb-5">
+
+    <!-- ================= Flash / alert messages ================= -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+    {% endif %}
+
+    {% for alert in alerts %}
+        <div class="alert alert-warning" role="alert">
+            <strong>Budget alert:</strong> {{ alert.message | default(alert) }}
+        </div>
+    {% endfor %}
+
+    <!-- ================= Dashboard summary ================= -->
+    <section class="row g-3 mb-4" aria-label="Account summary">
+        <div class="col-12 col-md-4">
+            <div class="card summary-card h-100">
+                <div class="card-body">
+                    <h2 class="card-title">Current Balance</h2>
+                    <p class="summary-amount mb-0 {% if balance < 0 %}text-danger{% else %}text-success{% endif %}">
+                        {{ pkr(balance) }}
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4">
+            <div class="card summary-card h-100">
+                <div class="card-body">
+                    <h2 class="card-title">Total Income</h2>
+                    <p class="summary-amount mb-0 text-success">{{ pkr(total_income) }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4">
+            <div class="card summary-card h-100">
+                <div class="card-body">
+                    <h2 class="card-title">Total Expenses</h2>
+                    <p class="summary-amount mb-0 text-danger">{{ pkr(total_expense) }}</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="row g-4">
+
+        <!-- ================= Add transaction form ================= -->
+        <div class="col-12 col-lg-4">
+            <section class="card section-card mb-4" aria-label="Add transaction">
+                <div class="card-header">Add Transaction</div>
+                <div class="card-body">
+                    <form method="post" action="/add-transaction">
+                        <div class="mb-3">
+                            <label for="type" class="form-label">Type</label>
+                            <select class="form-select" id="type" name="type" required>
+                                <option value="income">Income</option>
+                                <option value="expense" selected>Expense</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="amount" class="form-label">Amount (PKR)</label>
+                            <input type="number" class="form-control" id="amount" name="amount"
+                                   min="0.01" step="0.01" placeholder="e.g. 1500.00" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="category_id" class="form-label">Category</label>
+                            <select class="form-select" id="category_id" name="category_id" required>
+                                <option value="" disabled selected>Select a category</option>
+                                {% if categories %}
+                                    <optgroup label="Income" data-category-group="income">
+                                        {% for category in categories if category.type == "income" %}
+                                            <option value="{{ category.id }}" data-category-type="income">
+                                                {{ category.name }}
+                                            </option>
+                                        {% endfor %}
+                                    </optgroup>
+                                    <optgroup label="Expense" data-category-group="expense">
+                                        {% for category in categories if category.type == "expense" %}
+                                            <option value="{{ category.id }}" data-category-type="expense">
+                                                {{ category.name }}
+                                            </option>
+                                        {% endfor %}
+                                    </optgroup>
+                                {% else %}
+                                    {# Fallback names only for preview. Real category
+                                       IDs must come from the backend (get_categories). #}
+                                    <optgroup label="Income" data-category-group="income">
+                                        <option value="" data-category-type="income">Salary</option>
+                                        <option value="" data-category-type="income">Business</option>
+                                        <option value="" data-category-type="income">Freelance</option>
+                                        <option value="" data-category-type="income">Gift</option>
+                                        <option value="" data-category-type="income">Other</option>
+                                    </optgroup>
+                                    <optgroup label="Expense" data-category-group="expense">
+                                        <option value="" data-category-type="expense">Food</option>
+                                        <option value="" data-category-type="expense">Groceries</option>
+                                        <option value="" data-category-type="expense">Transport</option>
+                                        <option value="" data-category-type="expense">Bills</option>
+                                        <option value="" data-category-type="expense">Education</option>
+                                        <option value="" data-category-type="expense">Healthcare</option>
+                                        <option value="" data-category-type="expense">Entertainment</option>
+                                        <option value="" data-category-type="expense">Shopping</option>
+                                        <option value="" data-category-type="expense">Other</option>
+                                    </optgroup>
+                                {% endif %}
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="transaction_date" class="form-label">Date</label>
+                            <input type="date" class="form-control" id="transaction_date"
+                                   name="transaction_date" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="description" class="form-label">Description (optional)</label>
+                            <input type="text" class="form-control" id="description" name="description"
+                                   maxlength="200" placeholder="e.g. Monthly salary">
+                        </div>
+
+                        <button type="submit" class="btn btn-success w-100">Add Transaction</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- ================= Set monthly budget ================= -->
+            <section class="card section-card" aria-label="Set monthly budget">
+                <div class="card-header">Set Monthly Budget</div>
+                <div class="card-body">
+                    <form method="post" action="/set-budget">
+                        <div class="mb-3">
+                            <label for="budget_category_id" class="form-label">Expense Category</label>
+                            <select class="form-select" id="budget_category_id" name="category_id" required>
+                                <option value="" disabled selected>Select a category</option>
+                                {% for category in categories if category.type == "expense" %}
+                                    <option value="{{ category.id }}">{{ category.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="amount_limit" class="form-label">Monthly Limit (PKR)</label>
+                            <input type="number" class="form-control" id="amount_limit" name="amount_limit"
+                                   min="0.01" step="0.01" placeholder="e.g. 20000" required>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-7">
+                                <label for="month" class="form-label">Month</label>
+                                <select class="form-select" id="month" name="month" required>
+                                    {% for month_number, month_name in [
+                                        (1, "January"), (2, "February"), (3, "March"),
+                                        (4, "April"), (5, "May"), (6, "June"),
+                                        (7, "July"), (8, "August"), (9, "September"),
+                                        (10, "October"), (11, "November"), (12, "December")] %}
+                                        <option value="{{ month_number }}">{{ month_name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-5">
+                                <label for="year" class="form-label">Year</label>
+                                <input type="number" class="form-control" id="year" name="year"
+                                       min="2000" max="2100" placeholder="2026" required>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-outline-success w-100">Save Budget</button>
+                    </form>
+                </div>
+            </section>
+        </div>
+
+        <!-- ================= History, budgets, summary ================= -->
+        <div class="col-12 col-lg-8">
+
+            <!-- Transaction history + search -->
+            <section class="card section-card mb-4" aria-label="Transaction history">
+                <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                    <span>Transaction History</span>
+                    <form method="get" action="/" class="d-flex gap-2" role="search">
+                        <input type="search" class="form-control form-control-sm" name="search"
+                               value="{{ search_query }}"
+                               placeholder="Search category or description"
+                               aria-label="Search transactions">
+                        <button type="submit" class="btn btn-sm btn-success">Search</button>
+                        {% if search_query %}
+                            <a href="/" class="btn btn-sm btn-outline-secondary">Clear</a>
+                        {% endif %}
+                    </form>
+                </div>
+                <div class="card-body p-0">
+                    {% if transactions %}
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col">Date</th>
+                                        <th scope="col">Category</th>
+                                        <th scope="col">Description</th>
+                                        <th scope="col">Type</th>
+                                        <th scope="col" class="text-end">Amount</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for transaction in transactions %}
+                                        <tr>
+                                            <td>{{ transaction.transaction_date }}</td>
+                                            <td>{{ transaction.category }}</td>
+                                            <td>{{ transaction.description or "-" }}</td>
+                                            <td>
+                                                <span class="badge badge-{{ transaction.type }}">
+                                                    {{ transaction.type | capitalize }}
+                                                </span>
+                                            </td>
+                                            <td class="text-end amount-{{ transaction.type }}">
+                                                {% if transaction.type == "income" %}+{% else %}-{% endif %}
+                                                {{ pkr(transaction.amount_paisa) }}
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-muted text-center py-4 mb-0">
+                            {% if search_query %}
+                                No transactions found for "{{ search_query }}".
+                            {% else %}
+                                No transactions yet. Add your first income or expense using the form.
+                            {% endif %}
+                        </p>
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- Budgets -->
+            <section class="card section-card mb-4" aria-label="Monthly budgets">
+                <div class="card-header">Monthly Budgets</div>
+                <div class="card-body">
+                    {% set budget_rows = spending_summary
+                         | selectattr("amount_limit_paisa") | list %}
+                    {% if budget_rows or budgets %}
+                        {% for budget in (budget_rows if budget_rows else budgets) %}
+                            {% set spent = budget.spent_paisa | default(budget.spent | default(0)) %}
+                            {% set limit = budget.amount_limit_paisa | default(budget.amount_limit | default(0)) %}
+                            {% set percent = (spent / limit * 100) if limit else 0 %}
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between">
+                                    <span class="fw-semibold">{{ budget.category }}</span>
+                                    <span class="text-muted">
+                                        {{ pkr(spent) }} of {{ pkr(limit) }}
+                                        {% if budget.month and budget.year %}
+                                            ({{ budget.month }}/{{ budget.year }})
+                                        {% endif %}
+                                    </span>
+                                </div>
+                                <div class="progress" role="progressbar"
+                                     aria-valuenow="{{ percent | round(0) }}"
+                                     aria-valuemin="0" aria-valuemax="100">
+                                    <div class="progress-bar {% if percent >= 100 %}bg-danger{% elif percent >= 80 %}bg-warning{% else %}bg-success{% endif %}"
+                                         style="width: {{ [percent, 100] | min }}%"></div>
+                                </div>
+                                {% if percent >= 100 %}
+                                    <small class="text-danger">Budget exceeded for {{ budget.category }}.</small>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="text-muted mb-0">No monthly budgets set yet. Use the budget form to set a spending limit.</p>
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- Spending summary -->
+            <section class="card section-card" aria-label="Spending summary">
+                <div class="card-header">Spending Summary</div>
+                <div class="card-body p-0">
+                    {% if spending_summary %}
+                        <ul class="list-group list-group-flush">
+                            {% for item in spending_summary %}
+                                <li class="list-group-item d-flex justify-content-between">
+                                    <span>{{ item.category }}</span>
+                                    <span class="amount-expense">{{ pkr(item.spent_paisa | default(item.total | default(0))) }}</span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p class="text-muted text-center py-4 mb-0">Spending summary will appear here once expenses are recorded.</p>
+                    {% endif %}
+                </div>
+            </section>
+
+        </div>
+    </div>
+</main>
+
+<footer class="text-center text-muted small pb-4">
+    Finance Tracker &middot; Software Construction and Development (SCD) Semester Project
+</footer>
+
+<!-- Bootstrap 5 (JavaScript) -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    // Show only the categories that match the selected transaction type.
+    // Example: selecting "Income" hides Food, Transport, etc.
+    (function () {
+        var typeSelect = document.getElementById("type");
+        var categorySelect = document.getElementById("category_id");
+        var dateInput = document.getElementById("transaction_date");
+        var monthSelect = document.getElementById("month");
+        var yearInput = document.getElementById("year");
+
+        function filterCategories() {
+            var selectedType = typeSelect.value;
+            var groups = categorySelect.querySelectorAll("optgroup[data-category-group]");
+
+            groups.forEach(function (group) {
+                var matches = group.getAttribute("data-category-group") === selectedType;
+                group.hidden = !matches;
+                group.disabled = !matches;
+            });
+
+            // Clear the previous choice if it belongs to the other type.
+            var selectedOption = categorySelect.options[categorySelect.selectedIndex];
+            if (selectedOption &&
+                selectedOption.getAttribute("data-category-type") &&
+                selectedOption.getAttribute("data-category-type") !== selectedType) {
+                categorySelect.selectedIndex = 0;
+            }
+        }
+
+        typeSelect.addEventListener("change", filterCategories);
+        filterCategories();
+
+        // Default the form to today's date / current month and year.
+        var today = new Date();
+        dateInput.value = today.toISOString().slice(0, 10);
+        monthSelect.value = String(today.getMonth() + 1);
+        yearInput.value = today.getFullYear();
+    })();
+</script>
+
 </body>
 </html>
