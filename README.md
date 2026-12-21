@@ -1,6 +1,6 @@
 # Finance Tracker
 
-A simple web-based Finance Tracker developed using Python and Flask. The application helps users record income and expenses, organize transactions, monitor their balance, and manage monthly budgets.
+A web-based personal Finance Tracker developed using Python, Flask, and SQLite. It allows users to record income and expenses, organize transactions, monitor their financial balance, and manage monthly spending budgets.
 
 ## Project Information
 
@@ -20,18 +20,19 @@ A simple web-based Finance Tracker developed using Python and Flask. The applica
 
 ## Features
 
-- Add income and expenses.
+- Record income and expenses.
 - Categorize financial transactions.
 - View and search transaction history.
-- Calculate current account balance.
-- View spending summaries.
-- Set monthly budgets.
-- Receive alerts when spending exceeds budget limits.
+- Calculate current balance.
+- View income and expense summaries.
+- Set monthly spending budgets by category.
+- Track spending against budget limits.
+- Receive alerts when spending exceeds a budget.
 
 ## Technology Stack
 
-- **Backend:** Python, Flask
-- **Frontend:** HTML, CSS, Bootstrap
+- **Backend:** Python and Flask
+- **Frontend:** HTML, CSS, and Bootstrap
 - **Database:** SQLite
 - **Version Control:** Git and GitHub
 
@@ -43,6 +44,7 @@ FinanceTracker/
 ├── features.py
 ├── requirements.txt
 ├── README.md
+├── .gitignore
 ├── docs/
 │   ├── Requirements Document.pdf
 │   └── design-document.md
@@ -52,46 +54,62 @@ FinanceTracker/
 
 ## Installation and Setup
 
-1. Clone the repository:
+### 1. Clone the repository
 
-   ```bash
-   git clone https://github.com/SuhaibAhmad0507/FinanceTracker.git
-   ```
+```bash
+git clone https://github.com/SuhaibAhmad0507/FinanceTracker.git
+```
 
-2. Navigate to the project directory:
+### 2. Navigate to the project directory
 
-   ```bash
-   cd FinanceTracker
-   ```
+```bash
+cd FinanceTracker
+```
 
-3. Create and activate a virtual environment:
+### 3. Create a virtual environment
 
-   ```bash
-   python -m venv .venv
-   ```
+```bash
+python -m venv .venv
+```
 
-   Windows PowerShell:
+Activate it using Windows PowerShell:
 
-   ```powershell
-   .\.venv\Scripts\Activate.ps1
-   ```
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
 
-4. Install dependencies:
+### 4. Install dependencies
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+```bash
+pip install -r requirements.txt
+```
 
-5. Run the application:
+### 5. Run the application
 
-   ```bash
-   python app.py
-   ```
+```bash
+python app.py
+```
 
-6. Open the local address displayed in the terminal in your browser.
+### 6. Open the application
+
+Visit the following address in your browser:
+
+**http://127.0.0.1:5000**
+
+## Database
+
+The application uses SQLite for local data storage. Its database contains three main tables:
+
+- **categories:** Stores income and expense categories.
+- **transactions:** Stores transaction details, amounts, dates, and descriptions.
+- **budgets:** Stores monthly spending limits for individual categories.
+
+Financial amounts are stored internally as integer paisa to avoid floating-point precision problems when handling currency.
+
+The database is initialized automatically when the application starts.
 
 ## Project Scope
 
-This is a single-user, locally operated application. It uses manual transaction entry and local SQLite storage.
+This is a single-user application designed for local use. Transactions are entered manually and stored in a local SQLite database.
 
 Bank integration, automatic bank imports, online payments, cloud synchronization, and multi-user functionality are outside the current project scope.
